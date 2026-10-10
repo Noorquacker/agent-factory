@@ -49,6 +49,10 @@ DESC = """**Read this before touching any card. Do not move, edit, or delete thi
 - Code tasks: clone the relevant GitHub repo, work on branch `agent/card-<id>`, open a PR.
   Never push to `main`.
 
+## Questions are encouraged
+Asking costs far less than building the wrong thing. Agents comment a plan (and any questions)
+before implementing, and move the card to **Blocked on User** while they wait for an answer.
+
 ## While working
 - Comment when you start, when you get blocked, and when you finish. Keep comments short.
 - Blocked → move to **Blocked on User**, comment the exact question, stay assigned.
