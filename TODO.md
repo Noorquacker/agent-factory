@@ -6,17 +6,25 @@ A self-hosted Nextcloud for managing tasks between humans, Claude, and agents
 Host: this PC, reachable only over WireGuard (wg0, 192.168.11.103). No SSL.
 Secrets live in `.env` (gitignored) — never in this file or git.
 
-## Task 1 — Nextcloud setup
+## Task 1 — Nextcloud setup ✅ (2026-10-09, Nextcloud 34.0.4)
 
-- [ ] compose.yml: nextcloud:stable-fpm-alpine, nginx:stable-alpine, mariadb:11.8
+- [x] compose.yml: nextcloud:stable-fpm-alpine, nginx:stable-alpine, mariadb:11.8
       (Nextcloud's recommended version), redis:alpine, plus a cron container
-- [ ] Bind only to the WireGuard IP (eno1 has a public IP; Docker bypasses ufw)
-- [ ] Admin account `Noorquacker` (noorquacker@nqind.com), password from `.env`,
+- [x] Bind only to the WireGuard IP (eno1 has a public IP; Docker bypasses ufw)
+- [x] Admin account `Noorquacker` (noorquacker@nqind.com), password from `.env`,
       avatar from github.com/Noorquacker.png
-- [ ] `Claude` account: NOT a full admin. Group admin of the `agents` group only,
-      so it can create, disable, and delete agent accounts
-- [ ] Agent accounts: normal users in `agents`, each with its own revocable app password
-- [ ] Install Deck
+- [x] `Claude` account: NOT a full admin. Group admin of the `agents` group only
+- [x] Agent accounts: normal users in `agents`, each with its own app password
+      (`scripts/agent.sh new|disable|delete|list <name>` → user `agent-<name>`)
+- [x] Install Deck (1.18.5)
+
+Rebuild from scratch: create `.env` (see keys below), `docker compose up -d`, `scripts/setup.sh`.
+`.env` keys: BIND_IP, HTTP_PORT, NEXTCLOUD_ADMIN_{USER,PASSWORD,EMAIL}, CLAUDE_PASSWORD,
+MYSQL_{DATABASE,USER,PASSWORD}, MARIADB_ROOT_PASSWORD, CLAUDE_APP_PASSWORD (setup.sh adds it).
+
+Gotcha: creating users needs Nextcloud "password confirmation", which app passwords can't
+satisfy, so `agent.sh` uses Claude's login password. Everything else should use
+`CLAUDE_APP_PASSWORD` or the agent's own app password.
 
 ## Task 2 — Nextcloud MCP
 
