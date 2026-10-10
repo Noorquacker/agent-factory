@@ -75,7 +75,10 @@ Plan:
 - [ ] User: `claude setup-token` → CLAUDE_CODE_OAUTH_TOKEN in .env; GitHub token → GH_TOKEN
 - [x] Documented: dispatcher/README.md, README.md
 - [x] Questions encouraged in both prompts + board conventions (Noorquacker wants to be hands-on)
-- [ ] End-to-end test with a real CLAUDE_CODE_OAUTH_TOKEN (chat reply, card → PR)
+- [x] CLAUDE_CODE_OAUTH_TOKEN works in the container; chat may run read-only `gh`
+- [ ] GH_TOKEN: fine-grained GitHub token still to do (2026-10-10).
+      Once set: put it in .env, `docker compose restart dispatcher`, then test
+      card → PR end to end.
 
 ## Later / maybe
 
