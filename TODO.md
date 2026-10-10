@@ -26,16 +26,19 @@ Gotcha: creating users needs Nextcloud "password confirmation", which app passwo
 satisfy, so `agent.sh` uses Claude's login password. Everything else should use
 `CLAUDE_APP_PASSWORD` or the agent's own app password.
 
-## Task 2 — Nextcloud MCP
+## Task 2 — Nextcloud MCP ✅ trial passed (2026-10-09)
 
-- [x] Evaluate existing servers → trying cbcoutinho/nextcloud-mcp-server (AGPL, 15 Deck tools,
-      but 90+ tools total across 8 apps). Pinned image 0.195.5 (2026-09-27).
-      Fallback if the extra tools get in the way: write a small Deck-only server.
-- [ ] Trial with `agent-mcptest` via `.mcp.json` → `scripts/nextcloud-mcp.sh mcptest`
-      BLOCKED: this Claude process predates the docker group membership (added 20:41);
-      restart claude from a fresh login, then `docker pull` the image and test
-- [ ] Minimal tool surface: list boards, read/create/move cards, comment, assign
-- [ ] Authenticate as the calling agent's own account + app password, never as admin
+- [x] Evaluate existing servers → cbcoutinho/nextcloud-mcp-server (AGPL), image pinned to
+      0.195.5 (2026-09-27). `--enable-app deck` limits it to 38 Deck tools (90+ otherwise).
+      Note: the image entrypoint already includes `run`; don't pass it again.
+- [x] Trial with `agent-mcptest` via `.mcp.json` → `scripts/nextcloud-mcp.sh mcptest`:
+      list boards, create card, comment, move between stacks, delete all OK. ~12s startup.
+- [x] Authenticates as the agent's own account + app password, never as admin
+- [ ] Give "Agent Plantation" its columns (it has none yet, so agents can't add cards)
+- [ ] Decide identity for the main Claude Code session (Claude account vs. an agent account).
+      Subagents inside one Claude Code session share its MCP connection → same identity.
+      Separate long-running sessions get their own via `claude --mcp-config` per agent.
+- [ ] New agents get an auto-created "Welcome to Nextcloud Deck!" board; delete it in agent.sh?
 
 ## Later / maybe
 
