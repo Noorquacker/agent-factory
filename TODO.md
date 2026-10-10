@@ -28,7 +28,12 @@ satisfy, so `agent.sh` uses Claude's login password. Everything else should use
 
 ## Task 2 — Nextcloud MCP
 
-- [ ] Evaluate existing community Nextcloud MCP servers (Deck support?) before writing our own
+- [x] Evaluate existing servers → trying cbcoutinho/nextcloud-mcp-server (AGPL, 15 Deck tools,
+      but 90+ tools total across 8 apps). Pinned image 0.195.5 (2026-09-27).
+      Fallback if the extra tools get in the way: write a small Deck-only server.
+- [ ] Trial with `agent-mcptest` via `.mcp.json` → `scripts/nextcloud-mcp.sh mcptest`
+      BLOCKED: this Claude process predates the docker group membership (added 20:41);
+      restart claude from a fresh login, then `docker pull` the image and test
 - [ ] Minimal tool surface: list boards, read/create/move cards, comment, assign
 - [ ] Authenticate as the calling agent's own account + app password, never as admin
 

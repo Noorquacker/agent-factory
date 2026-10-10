@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manage agent accounts as Claude (group admin of "agents"), never as the real admin.
-#   scripts/agent.sh new <name>      create agent-<name>, print its app password
+#   scripts/agent.sh new <name>      create agent-<name>, save its app password to .agents/<name>.env
 #   scripts/agent.sh disable <name>
 #   scripts/agent.sh delete <name>
 #   scripts/agent.sh list
@@ -25,11 +25,13 @@ case "$cmd" in
 			--data-urlencode "displayName=Agent: $name" --data-urlencode "groups[]=agents" >/dev/null
 		app_pw=$(curl -fsS -u "$uid:$login_pw" -H 'OCS-APIRequest: true' \
 			"$BASE/ocs/v2.php/core/getapppassword?format=json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["ocs"]["data"]["apppassword"])')
-		echo "user:         $uid"
-		echo "app password: $app_pw"
+		# Saved for scripts/nextcloud-mcp.sh; .agents/ is gitignored.
+		mkdir -p .agents
+		(umask 077; printf 'NEXTCLOUD_USERNAME=%s\nNEXTCLOUD_PASSWORD=%s\n' "$uid" "$app_pw" > ".agents/$name.env")
+		echo "created $uid (credentials in .agents/$name.env)"
 		;;
 	disable) as_claude -X PUT "$BASE/ocs/v2.php/cloud/users/$uid/disable" >/dev/null && echo "disabled $uid" ;;
-	delete)  as_claude -X DELETE "$BASE/ocs/v2.php/cloud/users/$uid" >/dev/null && echo "deleted $uid" ;;
+	delete)  as_claude -X DELETE "$BASE/ocs/v2.php/cloud/users/$uid" >/dev/null && rm -f ".agents/$name.env" && echo "deleted $uid" ;;
 	list)    as_claude "$BASE/ocs/v2.php/cloud/groups/agents/users?format=json" \
 			| python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)["ocs"]["data"]["users"]))' ;;
 	*) sed -n '2,6p' "$0" >&2; exit 1 ;;
