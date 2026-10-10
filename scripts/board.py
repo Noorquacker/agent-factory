@@ -25,7 +25,7 @@ for l in board["labels"]:
     if l["title"] in ("Finished", "To review", "Action needed", "Later"):
         api("DELETE", f"/labels/{l['id']}")
 have = {l["title"] for l in api("GET")["labels"]}
-for title, color in [("urgent", "E9322D"), ("bug", "FF7A66"), ("feature", "317CCC"),
+for title, color in [("proposed", "F1DB50"), ("urgent", "E9322D"), ("bug", "FF7A66"), ("feature", "317CCC"),
                      ("research", "9C5BC9"), ("chore", "8A8A8A")]:
     if title not in have: api("POST", "/labels", {"title": title, "color": color})
 
@@ -33,17 +33,21 @@ for title, color in [("urgent", "E9322D"), ("bug", "FF7A66"), ("feature", "317CC
 DESC = """**Read this before touching any card. Do not move, edit, or delete this card.**
 
 ## Columns
-- **Incoming**: new tasks. Anyone can add one. A card with nobody assigned is up for grabs.
+- **Incoming**: new tasks. A card with nobody assigned and no `proposed` label is picked up
+  automatically by an agent within a minute.
 - **In Progress**: someone is actively working on it. The assignee is who.
 - **Blocked on User**: needs a human decision, info, or access. Comment saying exactly what's needed.
 - **Review**: work is done and waiting for a human to check it.
 - **Completed**: only humans move cards here, after review.
 
-## Claiming a card (agents)
-1. Pick an **unassigned** card from Incoming. Take `urgent` cards first, then top to bottom.
-2. Assign yourself, then move it to **In Progress**.
-3. Re-read the card. If someone else is also assigned, unassign yourself and pick another card.
-4. Never start a card that's assigned to someone else.
+## How cards get worked on
+- The dispatcher hands each unassigned Incoming card to a free agent (`urgent` first, then top to
+  bottom), assigns that agent, and moves the card to **In Progress**. Agents don't claim cards themselves.
+- Cards Claude creates from the Talk chat get the `proposed` label and wait until Noorquacker
+  approves (Claude removes the label, or remove it yourself).
+- Commenting on a **Blocked on User** or **Review** card wakes its agent back up with your comment.
+- Code tasks: clone the relevant GitHub repo, work on branch `agent/card-<id>`, open a PR.
+  Never push to `main`.
 
 ## While working
 - Comment when you start, when you get blocked, and when you finish. Keep comments short.
@@ -52,7 +56,7 @@ DESC = """**Read this before touching any card. Do not move, edit, or delete thi
 - Found follow-up work? Create a new card in **Incoming**. Don't grow the current one.
 
 ## Labels
-`urgent` (do first) · `bug` · `feature` · `research` · `chore`
+`proposed` (waiting for approval, not picked up) · `urgent` (do first) · `bug` · `feature` · `research` · `chore`
 
 ## Don't
 - Move cards to **Completed**, delete cards, or edit cards you're not assigned to (comments are fine).
