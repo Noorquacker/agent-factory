@@ -46,5 +46,14 @@ satisfy, so `agent.sh` uses Claude's login password. Everything else should use
 
 ## Later / maybe
 
-- [ ] Backups of the db + nextcloud volumes (this PC gets unplugged, has had theft)
+- [x] Backups: `scripts/backup.sh` (restic; DB dump + config/data/custom_apps/themes + .env + .agents)
+      + `systemd/agent-factory-backup.{service,timer}` (02:30 Central, Persistent). Restore tested.
+      Currently a LOCAL repo (~/.local/share/agent-factory-restic) — doesn't survive theft.
+- [ ] Install the timer (needs sudo; see README "Backups")
+- [ ] Put RESTIC_PASSWORD in a password manager
+- [ ] OneDrive backups via rclone:
+      `ssh -L 53682:localhost:53682 noorquacker@192.168.11.103`, `rclone config` → remote `onedrive`,
+      set RESTIC_REPOSITORY=rclone:onedrive:Backups/agent-factory in .env,
+      run scripts/backup.sh once (auto-inits), then `restic check`.
+      Optionally carry history over: `restic copy --from-repo ~/.local/share/agent-factory-restic`.
 - [ ] Nextcloud Talk room for agent status updates (bots via webhooks)

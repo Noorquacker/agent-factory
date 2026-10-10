@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly agent-factory backup (before Nextcloud's 09 UTC maintenance window)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 America/Chicago
+RandomizedDelaySec=15m
+# This PC gets unplugged: run a missed backup at next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

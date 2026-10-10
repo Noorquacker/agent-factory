@@ -56,3 +56,36 @@ that runs `nextcloud-mcp.sh <name>`.
 `.env` and `.agents/` are gitignored. Agents only ever hold app passwords.
 `agent.sh` uses Claude's login password because Nextcloud's password confirmation for
 creating users rejects app passwords.
+
+## Backups
+
+`scripts/backup.sh` runs nightly at 02:30 Central (systemd timer, catches up after downtime).
+It turns on maintenance mode for a few seconds, dumps MariaDB, copies Nextcloud's `config`,
+`data`, `custom_apps` and `themes` out of the volume, adds `.env` and `.agents/`, then makes
+an encrypted restic snapshot and prunes to 7 daily / 4 weekly / 6 monthly.
+
+`RESTIC_REPOSITORY` and `RESTIC_PASSWORD` live in `.env`. **Keep a copy of `RESTIC_PASSWORD`
+off this machine**: the backups can't be decrypted without it.
+
+Install the timer (once):
+
+```sh
+sudo cp systemd/agent-factory-backup.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now agent-factory-backup.timer
+```
+
+Check on it: `systemctl list-timers agent-factory-backup.timer`,
+`journalctl -u agent-factory-backup`, `restic snapshots` (with `.env` loaded).
+
+### Restore
+
+```sh
+set -a; . ./.env; set +a          # or export RESTIC_REPOSITORY / RESTIC_PASSWORD by hand
+restic restore latest --target /tmp/restore
+# /tmp/restore has: nextcloud.sql  nextcloud/{config,data,custom_apps,themes}  env  agents/
+```
+
+On a fresh host: copy `env` to `.env` and `agents/` to `.agents/`, `docker compose up -d`, then
+`occ maintenance:mode --on`. Copy `nextcloud/*` back into the `nextcloud_nextcloud` volume
+(owned by uid 82, www-data), load `nextcloud.sql` into the `db` container with `mariadb`,
+then `occ maintenance:mode --off` and `occ maintenance:data-fingerprint`.
