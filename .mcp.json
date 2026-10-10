@@ -2,7 +2,7 @@
   "mcpServers": {
     "nextcloud": {
       "command": "/home/noorquacker/Documents/nextcloud/scripts/nextcloud-mcp.sh",
-      "args": ["mcptest"]
+      "args": ["claude"]
     }
   }
 }
