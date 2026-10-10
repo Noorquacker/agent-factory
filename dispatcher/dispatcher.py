@@ -41,6 +41,13 @@ POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "30"))
 AGENT_TIMEOUT = int(os.environ.get("AGENT_TIMEOUT_MINUTES", "60")) * 60
 CHAT_TIMEOUT = int(os.environ.get("CHAT_TIMEOUT_MINUTES", "15")) * 60
 
+# The chat session plans work and writes cards; it doesn't do the work. So: Deck, web, and
+# read-only GitHub lookups (to find the right repo and check PRs/issues), no other shell.
+CHAT_TOOLS = ["mcp__nextcloud", "WebSearch", "WebFetch"] + [
+    f"Bash(gh {cmd}:*)" for cmd in (
+        "repo list", "repo view", "pr list", "pr view", "pr checks", "pr diff",
+        "issue list", "issue view", "search repos", "search code", "search issues", "search prs")]
+
 STATE_PATH = "/state/state.json"
 AGENT_HOME = "/home/agent"
 PROMPTS = "/app/prompts"
@@ -358,7 +365,7 @@ class Chat:
                 result, session, _ = run_claude(
                     claude, f"{AGENT_HOME}/work/chat", prompt, system, session=state.get("chat_session"),
                     timeout=CHAT_TIMEOUT,
-                    extra_args=["--allowedTools", "mcp__nextcloud", "WebSearch", "WebFetch"])
+                    extra_args=["--allowedTools", *CHAT_TOOLS])
                 with state_lock:
                     state["chat_session"] = session
                 save_state()
