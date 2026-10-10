@@ -63,7 +63,9 @@ Plan:
 - [x] MCP server as compose service `mcp` (http://mcp:8000/mcp, not published),
       MCP_DEPLOYMENT_MODE=multi_user_basic: each request's Basic auth picks the account.
       LOG_LEVEL=WARNING is required: at INFO it logs 50 chars of every Authorization header.
-- [ ] `dispatcher/`: alpine + python (stdlib only) + Claude Code + git + gh
+- [x] `dispatcher/`: alpine + python (stdlib only) + Claude Code + git + gh — built, running.
+      Tested without a Claude token: chat reply + 👀, card pickup → In Progress → Blocked,
+      comment wake-up, restart (no replays), wiped volumes (agents re-credentialed).
       - long-polls the Talk room as Claude; reacts 👀, runs `claude -p --resume` (one chat session)
       - polls the board every ~30s; claims unassigned non-`proposed` Incoming cards for a pool
         agent (agent-1..N), moves to In Progress, runs a headless agent per card
@@ -71,7 +73,9 @@ Plan:
       - the agent's final output is posted to the Talk room as that agent
       - agent processes run as a separate uid from the dispatcher (can't read its env)
 - [ ] User: `claude setup-token` → CLAUDE_CODE_OAUTH_TOKEN in .env; GitHub token → GH_TOKEN
-- [ ] Document in README
+- [x] Documented: dispatcher/README.md, README.md
+- [x] Questions encouraged in both prompts + board conventions (Noorquacker wants to be hands-on)
+- [ ] End-to-end test with a real CLAUDE_CODE_OAUTH_TOKEN (chat reply, card → PR)
 
 ## Later / maybe
 
