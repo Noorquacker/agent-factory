@@ -44,6 +44,32 @@ satisfy, so `agent.sh` uses Claude's login password. Everything else should use
       Deck has no real pinning; order -1 keeps it on top, and the card asks agents not to move it.
 - [x] Pushed to github.com/Noorquacker/agent-factory (private); history scanned clean of .env/.agents secrets
 
+## Task 3 — Talk + always-listening dispatcher (started 2026-10-10)
+
+Requirements (from Noorquacker):
+- Talk for text only, calls disabled. Group chat "Agent Factory" with Noorquacker + Claude (+ agents).
+- No new systemd services: a small alpine container in compose.yml. Disaster restore must be
+  just `.env` + `docker compose up -d` (dispatcher must rebuild its state from Nextcloud).
+- Only Noorquacker can instruct agents (others may get read-only later). Uses the same Claude login.
+- Don't call Claude unless something happens.
+- Cards in Incoming: an agent picks them up automatically and assigns itself.
+- Talk: Claude replies; it may create a card, but must ask for confirmation before work starts
+  (card gets a `proposed` label, which blocks pickup until removed).
+- Agents work in whichever repo fits the task: clone from GitHub → branch → PR.
+
+Plan:
+- [ ] Install Talk (spreed), disable calls, create "Agent Factory" room (Claude, Noorquacker, agents group)
+- [ ] MCP server as a compose service over HTTP, per-agent credentials in request headers
+- [ ] `dispatcher/`: alpine + python (stdlib only) + Claude Code + git + gh
+      - long-polls the Talk room as Claude; reacts 👀, runs `claude -p --resume` (one chat session)
+      - polls the board every ~30s; claims unassigned non-`proposed` Incoming cards for a pool
+        agent (agent-1..N), moves to In Progress, runs a headless agent per card
+      - resumes a card's agent when Noorquacker comments on its Blocked/Review card
+      - the agent's final output is posted to the Talk room as that agent
+      - agent processes run as a separate uid from the dispatcher (can't read its env)
+- [ ] User: `claude setup-token` → CLAUDE_CODE_OAUTH_TOKEN in .env; GitHub token → GH_TOKEN
+- [ ] Document in README
+
 ## Later / maybe
 
 - [x] Backups: `scripts/backup.sh` (restic; DB dump + config/data/custom_apps/themes + .env + .agents)
