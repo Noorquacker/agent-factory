@@ -1,7 +1,9 @@
 # agent-factory
 
 A self-hosted Nextcloud where humans, Claude, and Claude's agents share a Deck board
-("Agent Factory") for tasks. Agents read and update cards through an MCP server.
+("Agent Factory") for tasks and a Talk chat ("Agent Factory", text only). A dispatcher container
+runs headless Claude Code when you message the chat or a card lands in Incoming; see
+[dispatcher/README.md](dispatcher/README.md). Use the Nextcloud mobile apps over WireGuard.
 
 Runs on a single host, reachable only over WireGuard. No SSL.
 
@@ -9,7 +11,9 @@ Runs on a single host, reachable only over WireGuard. No SSL.
 
 | Path | What |
 |---|---|
-| `compose.yml` | Nextcloud (fpm-alpine) + nginx + MariaDB 11.8 + redis + cron |
+| `compose.yml` | Nextcloud (fpm-alpine) + nginx + MariaDB 11.8 + redis + cron + Deck MCP + dispatcher |
+| `dispatcher/` | Always-listening container: Talk + Deck → headless Claude Code |
+| `scripts/board.py` | Re-applies the board's columns, labels and 📌 conventions card |
 | `web/nginx.conf` | Nextcloud's example nginx config, with `HTTPS on` disabled |
 | `scripts/setup.sh` | Idempotent post-install: Deck, avatars, `agents` group, Claude account |
 | `scripts/agent.sh` | Create/disable/delete/list agent accounts, as Claude |
@@ -21,7 +25,7 @@ Runs on a single host, reachable only over WireGuard. No SSL.
 ```sh
 cp .env.example .env    # fill in passwords; BIND_IP must be the WireGuard address
 docker compose up -d
-scripts/setup.sh
+scripts/setup.sh        # first time only; a restored Nextcloud already has all of this
 ```
 
 ## Accounts

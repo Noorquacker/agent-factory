@@ -24,6 +24,9 @@ occ maintenance:repair --include-expensive >/dev/null
 
 echo "== Apps"
 occ app:install deck || occ app:enable deck
+occ app:install spreed || occ app:enable spreed
+# Talk is text-only here: 3 = nobody can start calls (no TURN / signaling server needed).
+occ config:app:set spreed start_calls --value=3 --type=integer
 
 echo "== Admin: ${NEXTCLOUD_ADMIN_USER}"
 occ user:setting "$NEXTCLOUD_ADMIN_USER" settings email "$NEXTCLOUD_ADMIN_EMAIL"
@@ -50,6 +53,13 @@ if ! grep -q '^CLAUDE_APP_PASSWORD=' .env; then
 		php occ user:auth-tokens:add --password-from-env --name mcp Claude | tail -n1 | tr -d '\r')
 	printf '\n# Claude app password (used by the MCP server / scripts)\nCLAUDE_APP_PASSWORD=%s\n' "$pw" >> .env
 	echo "Stored CLAUDE_APP_PASSWORD in .env"
+fi
+
+echo "== Talk room for the dispatcher"
+if ! ocs "$BASE/ocs/v2.php/apps/spreed/api/v4/room?format=json" -u "Claude:$(grep '^CLAUDE_APP_PASSWORD=' .env | cut -d= -f2-)" \
+		| grep -q '"displayName":"Agent Factory"'; then
+	occ talk:room:create "Agent Factory" --description "Chat with Claude and the agents. Only ${NEXTCLOUD_ADMIN_USER}'s messages are acted on." \
+		--user "$NEXTCLOUD_ADMIN_USER" --user Claude --group agents --owner "$NEXTCLOUD_ADMIN_USER" --moderator Claude
 fi
 
 echo "== Done. Subadmin check:"

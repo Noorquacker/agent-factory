@@ -490,7 +490,9 @@ class Cards:
                 agent.deck("PUT", f"/boards/{board.id}/stacks/{board.stack_id['In Progress']}/cards/{cid}/reorder",
                            body={"order": 0, "stackId": board.stack_id["Blocked on User"]})
                 result = f"⚠️ #{cid} {card['title']}: stopped without finishing, moved to Blocked on User."
-            post_chat(agent, self.token, result if ok else f"⚠️ #{cid} {card['title']}: {result}")
+            elif not ok:
+                result = f"⚠️ #{cid} {card['title']}: {result}"
+            post_chat(agent, self.token, result)
         except Exception as e:
             log("agent run failed:", traceback.format_exc())
             try:
