@@ -58,8 +58,11 @@ Requirements (from Noorquacker):
 - Agents work in whichever repo fits the task: clone from GitHub → branch → PR.
 
 Plan:
-- [ ] Install Talk (spreed), disable calls, create "Agent Factory" room (Claude, Noorquacker, agents group)
-- [ ] MCP server as a compose service over HTTP, per-agent credentials in request headers
+- [x] Install Talk (spreed 24.0.5), calls off (spreed start_calls=3), room "Agent Factory"
+      (token rarchp39): Noorquacker owner, Claude moderator, agents group member
+- [x] MCP server as compose service `mcp` (http://mcp:8000/mcp, not published),
+      MCP_DEPLOYMENT_MODE=multi_user_basic: each request's Basic auth picks the account.
+      LOG_LEVEL=WARNING is required: at INFO it logs 50 chars of every Authorization header.
 - [ ] `dispatcher/`: alpine + python (stdlib only) + Claude Code + git + gh
       - long-polls the Talk room as Claude; reacts 👀, runs `claude -p --resume` (one chat session)
       - polls the board every ~30s; claims unassigned non-`proposed` Incoming cards for a pool
