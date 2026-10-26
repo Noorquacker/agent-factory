@@ -34,11 +34,12 @@ satisfy, so `agent.sh` uses Claude's login password. Everything else should use
 - [x] Trial with `agent-mcptest` via `.mcp.json` → `scripts/nextcloud-mcp.sh mcptest`:
       list boards, create card, comment, move between stacks, delete all OK. ~12s startup.
 - [x] Authenticates as the agent's own account + app password, never as admin
-- [ ] Give "Agent Plantation" its columns (it has none yet, so agents can't add cards)
-- [ ] Decide identity for the main Claude Code session (Claude account vs. an agent account).
-      Subagents inside one Claude Code session share its MCP connection → same identity.
+- [x] Board is "Agent Factory" (id 3): Incoming / Working On by Agent / Blocked on User / Completed
+- [x] Main Claude Code session uses the Claude account (`.mcp.json` → `nextcloud-mcp.sh claude`).
+      Subagents inside one session share its MCP connection → same identity.
       Separate long-running sessions get their own via `claude --mcp-config` per agent.
-- [ ] New agents get an auto-created "Welcome to Nextcloud Deck!" board; delete it in agent.sh?
+- [x] agent.sh trashes the auto-created "Welcome to Nextcloud Deck!" board (Deck purges trash after 5h)
+- [ ] Board conventions for agents (claiming, review step, labels) — see chat 2026-10-09
 
 ## Later / maybe
 

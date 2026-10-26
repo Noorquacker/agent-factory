@@ -25,6 +25,14 @@ case "$cmd" in
 			--data-urlencode "displayName=Agent: $name" --data-urlencode "groups[]=agents" >/dev/null
 		app_pw=$(curl -fsS -u "$uid:$login_pw" -H 'OCS-APIRequest: true' \
 			"$BASE/ocs/v2.php/core/getapppassword?format=json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["ocs"]["data"]["apppassword"])')
+		# Deck creates a "Welcome to Nextcloud Deck!" board on first access, but leaves it out of that
+		# first response. List once to trigger it, again to find it, then delete it (trash purges after 5h).
+		curl -fsS -u "$uid:$app_pw" -H 'OCS-APIRequest: true' "$BASE/index.php/apps/deck/api/v1.0/boards" >/dev/null
+		curl -fsS -u "$uid:$app_pw" -H 'OCS-APIRequest: true' "$BASE/index.php/apps/deck/api/v1.0/boards" \
+			| python3 -c 'import json,sys; [print(b["id"]) for b in json.load(sys.stdin) if b["owner"]["uid"]==sys.argv[1] and not b["deletedAt"] and b["title"].startswith("Welcome to Nextcloud Deck")]' "$uid" \
+			| while read -r board; do
+				curl -fsS -u "$uid:$app_pw" -H 'OCS-APIRequest: true' -X DELETE "$BASE/index.php/apps/deck/api/v1.0/boards/$board" >/dev/null
+			done
 		# Saved for scripts/nextcloud-mcp.sh; .agents/ is gitignored.
 		mkdir -p .agents
 		(umask 077; printf 'NEXTCLOUD_USERNAME=%s\nNEXTCLOUD_PASSWORD=%s\n' "$uid" "$app_pw" > ".agents/$name.env")
