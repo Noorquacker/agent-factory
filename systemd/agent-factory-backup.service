@@ -1,0 +1,14 @@
+[Unit]
+Description=Back up agent-factory Nextcloud to restic
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# A system unit with User= gets the user's current groups (docker) on every run,
+# unlike a long-lived systemd --user manager.
+User=noorquacker
+WorkingDirectory=/home/noorquacker/Documents/nextcloud
+ExecStart=/home/noorquacker/Documents/nextcloud/scripts/backup.sh
+Nice=10
+IOSchedulingClass=idle
