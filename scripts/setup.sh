@@ -18,6 +18,9 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 echo "== Background jobs via the cron container"
 occ background:cron
+# The window is in UTC and always 4h long. 09 UTC = 3–7am CST / 4–8am CDT, so 4–6am Central is covered year-round.
+occ config:system:set maintenance_window_start --type=integer --value=9
+occ maintenance:repair --include-expensive >/dev/null
 
 echo "== Apps"
 occ app:install deck || occ app:enable deck
