@@ -34,12 +34,15 @@ satisfy, so `agent.sh` uses Claude's login password. Everything else should use
 - [x] Trial with `agent-mcptest` via `.mcp.json` → `scripts/nextcloud-mcp.sh mcptest`:
       list boards, create card, comment, move between stacks, delete all OK. ~12s startup.
 - [x] Authenticates as the agent's own account + app password, never as admin
-- [x] Board is "Agent Factory" (id 3): Incoming / Working On by Agent / Blocked on User / Completed
+- [x] Board is "Agent Factory" (id 3): Incoming / In Progress / Blocked on User / Review / Completed.
+      Labels: urgent, bug, feature, research, chore. Claude has "Can manage" on it.
 - [x] Main Claude Code session uses the Claude account (`.mcp.json` → `nextcloud-mcp.sh claude`).
       Subagents inside one session share its MCP connection → same identity.
       Separate long-running sessions get their own via `claude --mcp-config` per agent.
 - [x] agent.sh trashes the auto-created "Welcome to Nextcloud Deck!" board (Deck purges trash after 5h)
-- [ ] Board conventions for agents (claiming, review step, labels) — see chat 2026-10-09
+- [x] Conventions card "📌 How to use this board" at top of Incoming (`scripts/board.py`).
+      Deck has no real pinning; order -1 keeps it on top, and the card asks agents not to move it.
+- [x] Pushed to github.com/Noorquacker/agent-factory (private); history scanned clean of .env/.agents secrets
 
 ## Later / maybe
 
