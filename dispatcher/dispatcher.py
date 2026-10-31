@@ -36,6 +36,7 @@ OWNER = os.environ.get("OWNER", "Noorquacker")
 ALLOWED = set(os.environ.get("ALLOWED_USERS", OWNER).split(","))
 BOARD_TITLE = os.environ.get("BOARD_TITLE", "Agent Factory")
 ROOM_NAME = os.environ.get("ROOM_NAME", "Agent Factory")
+AGENTS_GROUP = os.environ.get("AGENTS_GROUP") or "agents"
 MAX_AGENTS = int(os.environ.get("MAX_AGENTS", "2"))
 POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "30"))
 AGENT_TIMEOUT = int(os.environ.get("AGENT_TIMEOUT_MINUTES", "60")) * 60
@@ -232,7 +233,7 @@ def ensure_agent(uid):
     except NC_Error:
         claude_login.ocs("POST", "/cloud/users", form={
             "userid": uid, "password": login_pw, "displayName": f"Agent {uid.split('-')[1]}",
-            "groups[]": "agents"})
+            "groups[]": AGENTS_GROUP})
         log("created", uid)
     pw = Account(uid, login_pw).ocs("GET", "/core/getapppassword")["apppassword"]
     agent = Account(uid, pw)
