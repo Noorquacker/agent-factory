@@ -6,7 +6,7 @@ $stacks
 Your card: #$card_id "$card_title" — $card_url
 
 You have the Nextcloud Deck tools (acting as $agent), plus shell, git and `gh` (GitHub CLI,
-authenticated if GH_TOKEN is set). Your working directory is private to
+authenticated as $owner's GitHub account if GH_TOKEN is set). Your working directory is private to
 this card and persists between your runs on it.
 
 Questions are encouraged. $owner wants to be hands-on: a question on the card costs far less

@@ -1,5 +1,9 @@
 # Nextcloud for humans + Claude + agents. WireGuard-only, no SSL.
 # Secrets and bind address come from .env (gitignored).
+# The MCP server and dispatcher live in compose.agents.yml so they can also run on their own.
+
+include:
+  - compose.agents.yml
 
 services:
   db:
@@ -67,45 +71,6 @@ services:
     depends_on:
       - app
 
-  # Deck MCP server for the dispatcher's agents. Not published: only reachable inside this
-  # compose network. Multi-user: each request carries its own account's Basic auth.
-  mcp:
-    image: ghcr.io/cbcoutinho/nextcloud-mcp-server:0.195.5
-    restart: unless-stopped
-    command: --transport streamable-http --host 0.0.0.0 --port 8000 --enable-app deck
-    environment:
-      NEXTCLOUD_HOST: http://${BIND_IP}:${HTTP_PORT}
-      MCP_DEPLOYMENT_MODE: multi_user_basic
-      # At INFO it logs the first 50 chars of every Authorization header (part of the password).
-      LOG_LEVEL: WARNING
-    depends_on:
-      - web
-
-  # Waits on Talk + Deck and runs headless Claude Code only when something happens.
-  # All of its state can be rebuilt from Nextcloud. See dispatcher/README.md.
-  dispatcher:
-    build: ./dispatcher
-    image: agent-factory-dispatcher
-    restart: unless-stopped
-    environment:
-      NC_URL: http://${BIND_IP}:${HTTP_PORT}
-      MCP_URL: http://mcp:8000/mcp
-      CLAUDE_APP_PASSWORD: ${CLAUDE_APP_PASSWORD}
-      CLAUDE_PASSWORD: ${CLAUDE_PASSWORD}
-      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
-      GH_TOKEN: ${GH_TOKEN:-}
-      OWNER: ${NEXTCLOUD_ADMIN_USER}
-      ALLOWED_USERS: ${NEXTCLOUD_ADMIN_USER}
-      MAX_AGENTS: ${MAX_AGENTS:-2}
-    volumes:
-      - dispatcher-state:/state
-      - agent-home:/home/agent
-    depends_on:
-      - web
-      - mcp
-
 volumes:
   db:
   nextcloud:
-  dispatcher-state:
-  agent-home:

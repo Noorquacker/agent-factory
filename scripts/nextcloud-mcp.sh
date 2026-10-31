@@ -14,7 +14,7 @@ else
 fi
 set +a
 
-export NEXTCLOUD_HOST="http://${BIND_IP}:${HTTP_PORT}"
+export NEXTCLOUD_HOST="${NC_URL:-http://${BIND_IP}:${HTTP_PORT}}"
 exec docker run -i --rm \
 	-e NEXTCLOUD_HOST -e NEXTCLOUD_USERNAME -e NEXTCLOUD_PASSWORD \
 	ghcr.io/cbcoutinho/nextcloud-mcp-server:0.195.5 --transport stdio --enable-app deck
