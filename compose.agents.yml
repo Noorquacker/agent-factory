@@ -1,6 +1,6 @@
 # The agent side: Deck MCP server + dispatcher. They only talk to Nextcloud over HTTP(S), so they
 # work against the bundled Nextcloud (compose.yml includes this file) or any existing instance
-# (set NC_URL and COMPOSE_FILE=compose.agents.yml in .env; see README "Existing Nextcloud").
+# (set NC_URL and COMPOSE_FILE=compose.agents.yml in .env; see README "Remote Nextcloud").
 
 services:
   # Deck MCP server for the dispatcher's agents. Not published: only reachable inside this
