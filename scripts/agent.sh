@@ -5,10 +5,9 @@
 #   scripts/agent.sh delete <name>
 #   scripts/agent.sh list
 set -euo pipefail
-cd "$(dirname "$0")/.."
-set -a; source .env; set +a
+source "$(dirname "$0")/lib.sh"
 
-BASE="http://${BIND_IP}:${HTTP_PORT}"
+BASE="$NC_URL"
 # Uses Claude's login password: Nextcloud's password confirmation for creating
 # users rejects app passwords. Day-to-day work (MCP) uses CLAUDE_APP_PASSWORD.
 as_claude() { curl -fsS -u "Claude:${CLAUDE_PASSWORD}" -H 'OCS-APIRequest: true' "$@"; }

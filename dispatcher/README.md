@@ -60,7 +60,7 @@ want that enforced, not just requested in the prompt.
 | `GH_TOKEN` | empty | GitHub token for agents (see above) |
 | `MAX_AGENTS` | 2 | concurrent card agents (pool size) |
 
-Fixed in `compose.yml` / `dispatcher.py`: `ALLOWED_USERS` (= the admin user), `POLL_SECONDS` (30),
+Fixed in `compose.agents.yml` / `dispatcher.py`: `ALLOWED_USERS` (= `OWNER`, default the admin user), `POLL_SECONDS` (30),
 `AGENT_TIMEOUT_MINUTES` (60), `CHAT_TIMEOUT_MINUTES` (15), board and room names ("Agent Factory").
 
 ## State and recovery

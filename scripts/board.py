@@ -1,23 +1,49 @@
 #!/usr/bin/env python3
-# Idempotently applies Agent Factory's columns, labels, and the pinned conventions card, as Claude.
-# Run: set -a; . ./.env; set +a; scripts/board.py   (board id 3; Claude needs "Can manage" on it)
+# Idempotently sets up the "Agent Factory" Deck board as Claude. If Claude can't see one, creates it
+# and shares it with OWNER (can manage) and the agents group (can edit). Then applies the columns,
+# labels and the pinned conventions card. Standard library only.
+# Run via scripts/setup.sh, or: set -a; . ./.env; set +a; scripts/board.py
+# Env: CLAUDE_APP_PASSWORD; NC_URL (default http://BIND_IP:HTTP_PORT); OWNER (default NEXTCLOUD_ADMIN_USER).
 import json, os, base64, urllib.request
-BASE = f"http://{os.environ['BIND_IP']}/index.php/apps/deck/api/v1.0/boards/3"
+NC = (os.environ.get("NC_URL") or f"http://{os.environ['BIND_IP']}:{os.environ.get('HTTP_PORT', '80')}").rstrip("/")
+OWNER = os.environ.get("OWNER") or os.environ["NEXTCLOUD_ADMIN_USER"]
+BOARD_TITLE = "Agent Factory"
+COLUMNS = ["Incoming", "In Progress", "Blocked on User", "Review", "Completed"]
+DECK = f"{NC}/index.php/apps/deck/api/v1.0"
 AUTH = "Basic " + base64.b64encode(f"Claude:{os.environ['CLAUDE_APP_PASSWORD']}".encode()).decode()
-def api(method, path="", body=None):
-    req = urllib.request.Request(BASE + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+def call(method, url, body=None):
+    req = urllib.request.Request(url, method=method, data=json.dumps(body).encode() if body is not None else None,
         headers={"Authorization": AUTH, "OCS-APIRequest": "true", "Content-Type": "application/json"})
     with urllib.request.urlopen(req) as r:
         t = r.read(); return json.loads(t) if t else None
+
+# Board: found by title, like the dispatcher does
+boards = [b for b in call("GET", f"{DECK}/boards") if b["title"] == BOARD_TITLE and not b["deletedAt"] and not b["archived"]]
+if boards:
+    board_id = boards[0]["id"]
+else:
+    board_id = call("POST", f"{DECK}/boards", {"title": BOARD_TITLE, "color": "D97757"})["id"]
+    for kind, who, manage in ((0, OWNER, True), (1, "agents", False)):  # 0 = user, 1 = group
+        call("POST", f"{DECK}/boards/{board_id}/acl", {"type": kind, "participant": who,
+             "permissionEdit": True, "permissionShare": manage, "permissionManage": manage})
+    # Deck gave Claude a demo board on its first visit (just now): trash it (purged after 5h).
+    for b in call("GET", f"{DECK}/boards"):
+        if b["owner"]["uid"] == "Claude" and not b["deletedAt"] and b["title"].startswith("Welcome to Nextcloud Deck"):
+            call("DELETE", f"{DECK}/boards/{b['id']}")
+    print(f"created board '{BOARD_TITLE}' ({board_id}), shared with {OWNER} and the agents group")
+BASE = f"{DECK}/boards/{board_id}"
+def api(method, path="", body=None):
+    return call(method, BASE + path, body)
 
 # Columns
 stacks = {s["title"]: s for s in api("GET", "/stacks")}
 if "Working On by Agent" in stacks:
     s = stacks.pop("Working On by Agent"); stacks["In Progress"] = s
-if "Review" not in stacks:
-    stacks["Review"] = api("POST", "/stacks", {"title": "Review", "order": 3})
-for order, title in enumerate(["Incoming", "In Progress", "Blocked on User", "Review", "Completed"]):
-    api("PUT", f"/stacks/{stacks[title]['id']}", {"title": title, "order": order})
+for order, title in enumerate(COLUMNS):
+    if title in stacks:
+        api("PUT", f"/stacks/{stacks[title]['id']}", {"title": title, "order": order})
+    else:
+        stacks[title] = api("POST", "/stacks", {"title": title, "order": order})
 
 # Labels
 board = api("GET")
@@ -43,7 +69,7 @@ DESC = """**Read this before touching any card. Do not move, edit, or delete thi
 ## How cards get worked on
 - The dispatcher hands each unassigned Incoming card to a free agent (`urgent` first, then top to
   bottom), assigns that agent, and moves the card to **In Progress**. Agents don't claim cards themselves.
-- Cards Claude creates from the Talk chat get the `proposed` label and wait until Noorquacker
+- Cards Claude creates from the Talk chat get the `proposed` label and wait until {owner}
   approves (Claude removes the label, or remove it yourself).
 - Commenting on a **Blocked on User** or **Review** card wakes its agent back up with your comment.
 - Code tasks: clone the relevant GitHub repo, work on branch `agent/card-<id>`, open a PR.
@@ -66,6 +92,7 @@ before implementing, and move the card to **Blocked on User** while they wait fo
 - Move cards to **Completed**, delete cards, or edit cards you're not assigned to (comments are fine).
 - Rename columns or labels.
 """
+DESC = DESC.replace("{owner}", OWNER)
 TITLE = "📌 How to use this board"
 incoming = api("GET", "/stacks")
 incoming = next(s for s in incoming if s["title"] == "Incoming")

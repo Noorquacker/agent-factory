@@ -5,6 +5,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; source .env; set +a
+if [[ -n "${NC_URL:-}" ]]; then
+	echo "backup.sh only backs up the bundled Nextcloud. With an existing Nextcloud, its own backups cover" >&2
+	echo "everything except .env and .agents/: keep a copy of those." >&2
+	exit 1
+fi
 export RESTIC_REPOSITORY RESTIC_PASSWORD
 
 stage="${XDG_STATE_HOME:-$HOME/.local/state}/agent-factory-backup"

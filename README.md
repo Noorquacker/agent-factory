@@ -11,11 +11,13 @@ Runs on a single host, reachable only over WireGuard. No SSL.
 
 | Path | What |
 |---|---|
-| `compose.yml` | Nextcloud (fpm-alpine) + nginx + MariaDB 11.8 + redis + cron + Deck MCP + dispatcher |
+| `compose.yml` | Nextcloud (fpm-alpine) + nginx + MariaDB 11.8 + redis + cron; includes `compose.agents.yml` |
+| `compose.agents.yml` | Deck MCP + dispatcher (all that runs when using an existing Nextcloud) |
 | `dispatcher/` | Always-listening container: Talk + Deck → headless Claude Code |
-| `scripts/board.py` | Re-applies the board's columns, labels and 📌 conventions card |
+| `scripts/board.py` | Creates the board if needed, re-applies its columns, labels and 📌 conventions card |
 | `web/nginx.conf` | Nextcloud's example nginx config, with `HTTPS on` disabled |
-| `scripts/setup.sh` | Idempotent post-install: Deck, avatars, `agents` group, Claude account |
+| `scripts/setup.sh` | Idempotent post-install: Deck + Talk, `agents` group, Claude account, room, board |
+| `scripts/lib.sh` | Shared by the scripts: loads `.env`, finds Nextcloud (`NC_URL`) and `occ` |
 | `scripts/agent.sh` | Create/disable/delete/list agent accounts, as Claude |
 | `scripts/nextcloud-mcp.sh` | Runs the MCP server (Deck tools only) as Claude or an agent |
 | `.mcp.json` | Registers that MCP server for Claude Code in this directory |
@@ -27,6 +29,30 @@ cp .env.example .env    # fill in passwords; BIND_IP must be the WireGuard addre
 docker compose up -d
 scripts/setup.sh        # first time only; a restored Nextcloud already has all of this
 ```
+
+## Existing Nextcloud
+
+To use a Nextcloud you already run instead of the bundled one, only the MCP server and dispatcher
+run here (`compose.agents.yml`), and they reach Nextcloud over HTTP(S).
+
+1. In `.env`, fill in the "Existing Nextcloud" block from `.env.example` (`COMPOSE_FILE`, `NC_URL`,
+   `OWNER`, `OCC`), plus `CLAUDE_PASSWORD` and `CLAUDE_CODE_OAUTH_TOKEN`.
+2. `scripts/setup.sh`. It installs/enables Deck and Talk, creates the `agents` group, the `Claude`
+   user and its app password, makes Claude group admin of `agents` (needs an admin's login
+   password in `.env`, otherwise it tells you to do it in Accounts and re-run), creates the
+   "Agent Factory" room and board (shared with `OWNER` and `agents`), and sets Claude's avatar.
+   It doesn't touch instance-wide settings (calls, cron, maintenance window) or existing accounts.
+3. `docker compose up -d`. The dispatcher creates `agent-1…N` itself.
+
+Things to check first:
+- `NC_URL` must work from this host *and* from inside containers (watch out for `localhost`),
+  with a certificate they trust (no self-signed).
+- Claude must be a local account that can log in with its password over Basic auth: exempt it
+  from enforced 2FA, and don't make it an SSO account.
+- The names `Claude`, `agents`, `agent-1…N` and "Agent Factory" must be free.
+- Claude and the agents will appear in other users' sharing autocomplete.
+- `scripts/backup.sh` refuses to run in this mode: your instance's backups cover Nextcloud;
+  keep a copy of `.env` and `.agents/`.
 
 ## Accounts
 

@@ -1,5 +1,6 @@
 <?php
-// Draws Claude's avatar: a cream starburst on terracotta. Usage: php claude-avatar.php <out.png>
+// Draws Claude's avatar (scripts/claude-avatar.png): a cream starburst on terracotta. Needs php-gd.
+// Regenerate: docker run --rm -v "$PWD/scripts:/s" nextcloud:stable php /s/claude-avatar.php /s/claude-avatar.png
 $size = 512;
 $img = imagecreatetruecolor($size, $size);
 imagefill($img, 0, 0, imagecolorallocate($img, 0xD9, 0x77, 0x57));
