@@ -12,11 +12,12 @@ Runs on a single host, reachable only over WireGuard. No SSL.
 | Path | What |
 |---|---|
 | `compose.yml` | Nextcloud (fpm-alpine) + nginx + MariaDB 11.8 + redis + cron; includes `compose.agents.yml` |
-| `compose.agents.yml` | Deck MCP + dispatcher (all that runs when using an existing Nextcloud) |
+| `compose.agents.yml` | Deck MCP + dispatcher (all that runs when using a remote Nextcloud) |
 | `dispatcher/` | Always-listening container: Talk + Deck → headless Claude Code |
 | `scripts/board.py` | Creates the board if needed, re-applies its columns, labels and 📌 conventions card |
 | `web/nginx.conf` | Nextcloud's example nginx config, with `HTTPS on` disabled |
-| `scripts/setup.sh` | Idempotent post-install: Deck + Talk, `agents` group, Claude account, room, board |
+| `scripts/setup.sh` | Idempotent setup: checks/does the admin steps, then Claude's app password, room, board |
+| `scripts/room.py` | Creates the Talk room as Claude and keeps `OWNER` and `agents` in it |
 | `scripts/lib.sh` | Shared by the scripts: loads `.env`, finds Nextcloud (`NC_URL`) and `occ` |
 | `scripts/agent.sh` | Create/disable/delete/list agent accounts, as Claude |
 | `scripts/nextcloud-mcp.sh` | Runs the MCP server (Deck tools only) as Claude or an agent |
@@ -30,27 +31,34 @@ docker compose up -d
 scripts/setup.sh        # first time only; a restored Nextcloud already has all of this
 ```
 
-## Existing Nextcloud
+## Remote Nextcloud
 
-To use a Nextcloud you already run instead of the bundled one, only the MCP server and dispatcher
-run here (`compose.agents.yml`), and they reach Nextcloud over HTTP(S).
+To use a Nextcloud you already have (no admin login or occ access needed), only the MCP server
+and dispatcher run on this machine (`compose.agents.yml`), talking to Nextcloud over HTTP(S) as
+Claude and the agents.
 
-1. In `.env`, fill in the "Existing Nextcloud" block from `.env.example` (`COMPOSE_FILE`, `NC_URL`,
-   `OWNER`, `OCC`), plus `CLAUDE_PASSWORD` and `CLAUDE_CODE_OAUTH_TOKEN`.
-2. `scripts/setup.sh`. It installs/enables Deck and Talk, creates the `agents` group, the `Claude`
-   user and its app password, makes Claude group admin of `agents` (needs an admin's login
-   password in `.env`, otherwise it tells you to do it in Accounts and re-run), creates the
-   "Agent Factory" room and board (shared with `OWNER` and `agents`), and sets Claude's avatar.
-   It doesn't touch instance-wide settings (calls, cron, maintenance window) or existing accounts.
-3. `docker compose up -d`. The dispatcher creates `agent-1…N` itself.
+1. In `.env`: the "Remote Nextcloud" block from `.env.example` (`COMPOSE_FILE`, `NC_URL`, `OWNER`),
+   plus `CLAUDE_PASSWORD` (pick one) and `CLAUDE_CODE_OAUTH_TOKEN`.
+2. An admin does this once in the web UI:
+   - Apps: install and enable **Deck** and **Talk**.
+   - Accounts → **+ New group**: `agents`
+   - Accounts → **+ New account**: username `Claude`, password = `CLAUDE_PASSWORD`,
+     **Group admin for**: `agents`. Not an admin, no other groups.
+3. `scripts/setup.sh`. It checks step 2 and lists anything missing. Then, as Claude, it gets
+   Claude's app password, sets its avatar, and creates the "Agent Factory" room and board
+   (both shared with `OWNER` and `agents`).
+4. `docker compose up -d`. The dispatcher creates `agent-1…N` itself (that's what the group
+   admin right is for).
 
 Things to check first:
 - `NC_URL` must work from this host *and* from inside containers (watch out for `localhost`),
   with a certificate they trust (no self-signed).
-- Claude must be a local account that can log in with its password over Basic auth: exempt it
-  from enforced 2FA, and don't make it an SSO account.
+- Claude logs in with its password over Basic auth: it must be a local account (not SSO), and
+  excluded from enforced 2FA.
 - The names `Claude`, `agents`, `agent-1…N` and "Agent Factory" must be free.
-- Claude and the agents will appear in other users' sharing autocomplete.
+- If Talk restricts who can create conversations, or sharing is limited to users' own groups,
+  Claude may not be able to create the room or share the board with you.
+- Calls aren't disabled in the room (that's an instance-wide setting); the agents never call.
 - `scripts/backup.sh` refuses to run in this mode: your instance's backups cover Nextcloud;
   keep a copy of `.env` and `.agents/`.
 
