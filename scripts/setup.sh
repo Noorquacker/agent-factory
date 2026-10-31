@@ -31,12 +31,12 @@ if [[ -z $EXTERNAL ]]; then
 	occ user:setting "$NEXTCLOUD_ADMIN_USER" settings email "$NEXTCLOUD_ADMIN_EMAIL"
 	curl -fsSL "https://github.com/${NEXTCLOUD_ADMIN_USER}.png?size=512" -o "$tmp/admin.png"
 	upload_avatar "$NEXTCLOUD_ADMIN_USER:$NEXTCLOUD_ADMIN_PASSWORD" "$tmp/admin.png"
-	occ group:info agents >/dev/null 2>&1 || occ group:add agents
+	occ group:info "$AGENTS_GROUP" >/dev/null 2>&1 || occ group:add "$AGENTS_GROUP"
 	if ! occ user:info Claude >/dev/null 2>&1; then
 		(export OC_PASS="$CLAUDE_PASSWORD"; occ user:add --password-from-env --display-name Claude Claude)
 	fi
 	ocs_as "$NEXTCLOUD_ADMIN_USER:$NEXTCLOUD_ADMIN_PASSWORD" -X POST \
-		"$NC_URL/ocs/v2.php/cloud/users/Claude/subadmins" -d groupid=agents >/dev/null
+		"$NC_URL/ocs/v2.php/cloud/users/Claude/subadmins" -d groupid="$AGENTS_GROUP" >/dev/null
 fi
 
 echo "== Checking the one-time admin steps"
@@ -47,7 +47,11 @@ if [[ $login == ✓ ]]; then
 	has_cap() { python3 -c 'import json,sys; sys.exit(sys.argv[1] not in json.load(sys.stdin)["ocs"]["data"]["capabilities"])' "$1" <<<"$caps"; }
 	deck=$(mark has_cap deck); talk=$(mark has_cap spreed)
 	# Claude can list the group's members only if the group exists and Claude is its group admin.
-	subadmin=$(mark as_claude_login "$NC_URL/ocs/v2.php/cloud/groups/agents/users" -o /dev/null 2>/dev/null)
+	subadmin=$(mark as_claude_login "$NC_URL/ocs/v2.php/cloud/groups/$AGENTS_GROUP/users" -o /dev/null 2>/dev/null)
+	# Claude is group admin of a group with the same name in a different case (group ids are case-sensitive)?
+	near=$(as_claude_login "$NC_URL/ocs/v2.php/cloud/user?format=json" | python3 -c '
+import json,sys; g=sys.argv[1]
+print(next((s for s in json.load(sys.stdin)["ocs"]["data"]["subadmin"] if s != g and s.lower() == g.lower()), ""))' "$AGENTS_GROUP")
 else
 	deck="?"; talk="?"; subadmin="?"
 fi
@@ -56,16 +60,19 @@ cat <<EOF
   $talk Talk app installed and enabled (same)
   $login Account "Claude" exists and logs in with CLAUDE_PASSWORD from .env
       (a local account, not SSO; if 2FA is enforced, exclude Claude from it)
-  $subadmin Group "agents" exists and Claude is its group admin (Claude needs nothing else: not an admin)
+  $subadmin Group "$AGENTS_GROUP" exists and Claude is its group admin (Claude needs nothing else: not an admin)
 EOF
+if [[ $subadmin == ✗ && -n "${near:-}" ]]; then
+	echo "      Claude is group admin of \"$near\" instead: add AGENTS_GROUP=$near to .env and re-run."
+fi
 if [[ "$login$deck$talk$subadmin" != "✓✓✓✓" ]]; then
 	cat >&2 <<EOF
 
 Ask a Nextcloud admin to do the ✗ (and ?) items once in the web UI, then re-run scripts/setup.sh:
   1. Apps: install and enable Deck and Talk.
-  2. Accounts → "+ New group": agents
+  2. Accounts → "+ New group": $AGENTS_GROUP
   3. Accounts → "+ New account": username Claude, display name Claude, the password from
-     CLAUDE_PASSWORD, and "Group admin for": agents. (Or edit an existing Claude account.)
+     CLAUDE_PASSWORD, and "Group admin for": $AGENTS_GROUP. (Or edit an existing Claude account.)
 EOF
 	exit 1
 fi

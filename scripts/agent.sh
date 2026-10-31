@@ -21,7 +21,7 @@ case "$cmd" in
 		login_pw=$(openssl rand -base64 33)
 		as_claude -X POST "$BASE/ocs/v2.php/cloud/users" \
 			--data-urlencode "userid=$uid" --data-urlencode "password=$login_pw" \
-			--data-urlencode "displayName=Agent: $name" --data-urlencode "groups[]=agents" >/dev/null
+			--data-urlencode "displayName=Agent: $name" --data-urlencode "groups[]=$AGENTS_GROUP" >/dev/null
 		app_pw=$(curl -fsS -u "$uid:$login_pw" -H 'OCS-APIRequest: true' \
 			"$BASE/ocs/v2.php/core/getapppassword?format=json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["ocs"]["data"]["apppassword"])')
 		# Deck creates a "Welcome to Nextcloud Deck!" board on first access, but leaves it out of that
@@ -39,7 +39,7 @@ case "$cmd" in
 		;;
 	disable) as_claude -X PUT "$BASE/ocs/v2.php/cloud/users/$uid/disable" >/dev/null && echo "disabled $uid" ;;
 	delete)  as_claude -X DELETE "$BASE/ocs/v2.php/cloud/users/$uid" >/dev/null && rm -f ".agents/$name.env" && echo "deleted $uid" ;;
-	list)    as_claude "$BASE/ocs/v2.php/cloud/groups/agents/users?format=json" \
+	list)    as_claude "$BASE/ocs/v2.php/cloud/groups/$AGENTS_GROUP/users?format=json" \
 			| python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)["ocs"]["data"]["users"]))' ;;
 	*) sed -n '2,6p' "$0" >&2; exit 1 ;;
 esac

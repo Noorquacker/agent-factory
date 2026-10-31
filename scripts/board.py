@@ -8,6 +8,7 @@ import json, os, base64, urllib.request
 NC = (os.environ.get("NC_URL") or f"http://{os.environ['BIND_IP']}:{os.environ.get('HTTP_PORT', '80')}").rstrip("/")
 OWNER = os.environ.get("OWNER") or os.environ["NEXTCLOUD_ADMIN_USER"]
 BOARD_TITLE = "Agent Factory"
+GROUP = os.environ.get("AGENTS_GROUP") or "agents"
 COLUMNS = ["Incoming", "In Progress", "Blocked on User", "Review", "Completed"]
 DECK = f"{NC}/index.php/apps/deck/api/v1.0"
 AUTH = "Basic " + base64.b64encode(f"Claude:{os.environ['CLAUDE_APP_PASSWORD']}".encode()).decode()
@@ -23,14 +24,14 @@ if boards:
     board_id = boards[0]["id"]
 else:
     board_id = call("POST", f"{DECK}/boards", {"title": BOARD_TITLE, "color": "D97757"})["id"]
-    for kind, who, manage in ((0, OWNER, True), (1, "agents", False)):  # 0 = user, 1 = group
+    for kind, who, manage in ((0, OWNER, True), (1, GROUP, False)):  # 0 = user, 1 = group
         call("POST", f"{DECK}/boards/{board_id}/acl", {"type": kind, "participant": who,
              "permissionEdit": True, "permissionShare": manage, "permissionManage": manage})
     # Deck gave Claude a demo board on its first visit (just now): trash it (purged after 5h).
     for b in call("GET", f"{DECK}/boards"):
         if b["owner"]["uid"] == "Claude" and not b["deletedAt"] and b["title"].startswith("Welcome to Nextcloud Deck"):
             call("DELETE", f"{DECK}/boards/{b['id']}")
-    print(f"created board '{BOARD_TITLE}' ({board_id}), shared with {OWNER} and the agents group")
+    print(f"created board '{BOARD_TITLE}' ({board_id}), shared with {OWNER} and the {GROUP} group")
 BASE = f"{DECK}/boards/{board_id}"
 def api(method, path="", body=None):
     return call(method, BASE + path, body)

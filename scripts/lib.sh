@@ -14,7 +14,8 @@ else
 fi
 NC_URL=${NC_URL%/}
 OWNER=${OWNER:-$NEXTCLOUD_ADMIN_USER}
-export NC_URL OWNER
+AGENTS_GROUP=${AGENTS_GROUP:-agents}  # group ids are case-sensitive
+export NC_URL OWNER AGENTS_GROUP
 
 # Bundled mode only: occ in the app container. --password-from-env commands read OC_PASS.
 occ() { docker compose exec -T -u www-data -e OC_PASS app php occ "$@"; }

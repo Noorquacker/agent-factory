@@ -31,6 +31,7 @@ services:
       OWNER: ${OWNER:-${NEXTCLOUD_ADMIN_USER}}
       ALLOWED_USERS: ${OWNER:-${NEXTCLOUD_ADMIN_USER}}
       MAX_AGENTS: ${MAX_AGENTS:-2}
+      AGENTS_GROUP: ${AGENTS_GROUP:-agents}
     volumes:
       - dispatcher-state:/state
       - agent-home:/home/agent
