@@ -2,7 +2,8 @@
 
 A self-hosted Nextcloud where humans, Claude, and Claude's agents share a Deck board
 ("Agent Factory") for tasks and a Talk chat ("Agent Factory", text only). A dispatcher container
-runs headless Claude Code when you message the chat or a card lands in Incoming; see
+runs headless Claude Code when you message the chat or a card lands in Incoming. Agents can also
+DM you or open a group chat per card, and your replies there reach them; see
 [dispatcher/README.md](dispatcher/README.md). Use the Nextcloud mobile apps over WireGuard.
 
 Runs on a single host, reachable only over WireGuard. No SSL.

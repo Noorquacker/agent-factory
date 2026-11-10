@@ -16,7 +16,7 @@ ENV USE_BUILTIN_RIPGREP=0 \
     DISABLE_AUTOUPDATER=1 \
     PYTHONUNBUFFERED=1
 
-COPY dispatcher.py /app/dispatcher.py
+COPY dispatcher.py talk_mcp.py /app/
 COPY prompts/ /app/prompts/
 
 # The dispatcher runs as root so agents (uid "agent", spawned via su-exec) can't read its

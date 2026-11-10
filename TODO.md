@@ -92,4 +92,5 @@ Plan:
       set RESTIC_REPOSITORY=rclone:onedrive:Backups/agent-factory in .env,
       run scripts/backup.sh once (auto-inits), then `restic check`.
       Optionally carry history over: `restic copy --from-repo ~/.local/share/agent-factory-restic`.
-- [ ] Nextcloud Talk room for agent status updates (bots via webhooks)
+- [x] Talk for agents (2026-11-10): DMs + per-card group threads (`dispatcher/talk_mcp.py`),
+      replies routed back to the card's agent; sessions /compact past COMPACT_TOKENS.
