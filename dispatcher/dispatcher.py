@@ -46,12 +46,14 @@ TALK_POLL_SECONDS = int(os.environ.get("TALK_POLL_SECONDS", "10"))
 # When a resumed session's context grows past this, it's compacted (/compact) after the run.
 COMPACT_TOKENS = int(os.environ.get("COMPACT_TOKENS", "60000"))
 
-# The chat session plans work and writes cards; it doesn't do the work. So: Deck, web, and
-# read-only GitHub lookups (to find the right repo and check PRs/issues), no other shell.
-CHAT_TOOLS = ["mcp__nextcloud", "mcp__talk", "WebSearch", "WebFetch"] + [
-    f"Bash(gh {cmd}:*)" for cmd in (
-        "repo list", "repo view", "pr list", "pr view", "pr checks", "pr diff",
-        "issue list", "issue view", "search repos", "search code", "search issues", "search prs")]
+# The chat session plans work and writes cards; agents do the work. It may look around freely
+# (shell, clone repos, read files, web, Deck, Talk) but can't edit files with Claude's edit tools
+# or publish changes; its prompt also steers it away from anything big.
+CHAT_TOOLS = ["mcp__nextcloud", "mcp__talk", "WebSearch", "WebFetch", "Bash", "Read", "Glob", "Grep"]
+CHAT_DENIED = ["Edit", "Write", "NotebookEdit"] + [f"Bash({cmd}:*)" for cmd in (
+    "git push", "git commit", "gh pr create", "gh pr merge", "gh pr close", "gh pr edit", "gh pr review",
+    "gh pr comment", "gh issue create", "gh issue close", "gh issue edit", "gh issue comment",
+    "gh repo create", "gh repo delete", "gh repo edit", "gh release", "gh workflow run", "gh secret")]
 
 STATE_PATH = "/state/state.json"
 AGENT_HOME = "/home/agent"
@@ -462,7 +464,7 @@ class Chat:
                     result, session, _ = run_claude(
                         claude, CHAT_DIR, prompt, system, session=state.get("chat_session"),
                         timeout=CHAT_TIMEOUT, talk={"MAIN_ROOM": self.token},
-                        extra_args=["--allowedTools", *CHAT_TOOLS])
+                        extra_args=["--allowedTools", *CHAT_TOOLS, "--disallowedTools", *CHAT_DENIED])
                     with state_lock:
                         state["chat_session"] = session
                     save_state()
@@ -964,7 +966,7 @@ Sessions that aren't resumed cost nothing, so finished cards don't need resettin
 def main():
     os.makedirs("/state", exist_ok=True)
     os.chmod("/state", 0o700)
-    for d in (f"{AGENT_HOME}/work",):
+    for d in (f"{AGENT_HOME}/work", CHAT_DIR, f"{CHAT_DIR}/repos"):
         os.makedirs(d, exist_ok=True)
         shutil.chown(d, "agent", "agent")
     if AGENT_ENV["GH_TOKEN"]:

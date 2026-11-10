@@ -82,8 +82,11 @@ phone). Agents are told to ask questions on the card before implementing anythin
 - Claude Code runs as the unprivileged `agent` user via `su-exec`, with a scrubbed environment
   (no Nextcloud passwords). The dispatcher runs as root so agents can't read its environment.
   Agents can read each other's MCP configs (same uid); they're the same trust level.
-- Chat Claude may use only the Deck MCP tools, WebSearch, WebFetch and read-only `gh`
-  (repo/pr/issue list, view, search) to find repos; anything that writes is a card for an agent. Card agents run with
+- Chat Claude may look around: shell, `git`/`gh`, Read/Glob/Grep, web, Deck and Talk. It
+  shallow-clones repos into `/home/agent/work/chat/repos` to check layouts or a file. Claude's
+  edit tools and publishing commands (`git push`/`commit`, `gh pr create`/`merge`, issue and repo
+  writes, …) are denied (`CHAT_DENIED`), and its prompt keeps it to quick lookups so its session
+  stays small: changes and deep investigations become cards for an agent. Card agents run with
   `--dangerously-skip-permissions`: the container is their sandbox (no Docker socket, no host
   mounts; just its volumes and the network).
 
