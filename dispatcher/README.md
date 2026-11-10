@@ -15,9 +15,39 @@ binary and `gh`.
 | Unassigned card in Incoming without the `proposed` label (and not the 📌 card) | a free pool agent | assigned + moved to In Progress, then the agent works it |
 | New comment from an allowed user (or Claude) on an agent's card in Blocked on User / Review | that card's agent | card back to In Progress, agent resumes its session with the comment |
 | Agent card stuck in In Progress after a restart | that card's agent | resumed with "your previous run was interrupted" |
+| Message from an allowed user in their DM with Claude | Claude | same chat session as the room; reply in the DM |
+| Message from an allowed user in a card thread or their DM with an agent | that card's agent | resumed with the message; its answer is posted there; the card stays where it is |
 
 Other people's messages and agents' status updates in the room never trigger a run; they're passed
 to Claude as context with the next allowed message.
+
+## Talk: DMs and card threads
+
+Claude and the agents get a small Talk MCP server (`talk_mcp.py`, run per Claude Code session
+as that account) with `talk_dm_owner`, `talk_send`, `talk_read`, `talk_list_conversations`, and
+for agents `talk_card_thread`:
+
+- **Card threads**: a group conversation named `#<card> <title>` with you, the agent and Claude,
+  created by the agent on first use. Its messages @-mention you (group chats only notify on
+  mentions). Your messages there wake the card's agent.
+- **DMs**: each agent has one DM with you, shared by all its cards, so every agent DM starts with
+  `**#<card> <title>**`. Your reply goes to the card of the message you replied to (Talk's reply),
+  else to the card of the agent's latest DM. Claude's DM with you is part of the chat session.
+
+The dispatcher finds these by scanning Claude's and each agent's conversation lists every
+`TALK_POLL_SECONDS` (10). A message arriving while the agent is busy is delivered when its run
+ends. Card comments still work as before; agents are told to keep decisions on the card.
+Threads aren't archived when a card is done; leave or delete them in Talk.
+
+## Context size
+
+Each chat or card session is resumed with `--resume`, so its context grows with every
+exchange, and every run re-reads all of it (usage, latency). After any run whose context
+exceeds `COMPACT_TOKENS` (60000), the dispatcher runs `/compact` on that session: Claude
+replaces the history with a summary (open questions, cards, preferences) and continues from that.
+Claude Code would also auto-compact on its own near the model's context limit, but that's far
+bigger than needed here. To start the chat from scratch, remove `chat_session` from
+`/state/state.json` and restart; the board and Talk history keep the important parts.
 
 **Talk → card flow:** ask Claude in the chat for work. It asks clarifying questions, then creates a
 card with the `proposed` label and asks you to confirm. Cards with `proposed` are never picked up.
@@ -59,14 +89,15 @@ want that enforced, not just requested in the prompt.
 | `CLAUDE_CODE_OAUTH_TOKEN` | (required) | from `claude setup-token`; uses your Claude subscription |
 | `GH_TOKEN` | empty | GitHub token for agents (see above) |
 | `MAX_AGENTS` | 2 | concurrent card agents (pool size) |
+| `COMPACT_TOKENS` | 60000 | compact a session after a run that leaves it bigger than this |
 
 Fixed in `compose.agents.yml` / `dispatcher.py`: `ALLOWED_USERS` (= `OWNER`, default the admin user), `POLL_SECONDS` (30),
-`AGENT_TIMEOUT_MINUTES` (60), `CHAT_TIMEOUT_MINUTES` (15), board and room names ("Agent Factory").
+`AGENT_TIMEOUT_MINUTES` (60), `TALK_POLL_SECONDS` (10), `CHAT_TIMEOUT_MINUTES` (15), board and room names ("Agent Factory").
 
 ## State and recovery
 
 Volumes: `dispatcher-state` (`/state/state.json`: agent app passwords, last chat message id,
-per-card session ids) and `agent-home` (Claude Code sessions and agent workspaces).
+per-card session ids, last message seen per DM / card thread) and `agent-home` (Claude Code sessions and agent workspaces).
 
 Neither is backed up, on purpose: everything important lives in Nextcloud. With empty volumes
 the dispatcher resets the agents' passwords, starts reading chat from "now" (no replays) and
