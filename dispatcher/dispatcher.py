@@ -57,6 +57,7 @@ STATE_PATH = "/state/state.json"
 AGENT_HOME = "/home/agent"
 PROMPTS = "/app/prompts"
 PINNED_PREFIX = "📌"
+CHAT_DIR = f"{AGENT_HOME}/work/chat"
 
 # Environment handed to Claude Code. Deliberately excludes the Nextcloud passwords above.
 AGENT_ENV = {
@@ -280,14 +281,57 @@ def run_claude(account, workdir, prompt, system, session=None, timeout=AGENT_TIM
     """
     result, session, ok, context = _run_claude(account, workdir, prompt, system, session, timeout,
                                                extra_args, talk or {})
-    if ok and session and context > COMPACT_TOKENS:
-        log(f"{account.user}: context {context} tokens > {COMPACT_TOKENS}, compacting {session}")
-        focus = ("/compact Keep what's still relevant: open questions and decisions, cards and repos "
-                 "discussed and their state, and the owner's preferences. Drop finished details.")
-        _, new, compacted, _ = _run_claude(account, workdir, focus, system, session, 600, extra_args, talk or {})
-        if compacted:
-            session = new
+    limit = compact_limit()
+    if ok and session and limit and context > limit:
+        log(f"{account.user}: context {context} tokens > {limit}, compacting {session}")
+        session, _ = compact_session(account, workdir, session)
     return result, session, ok
+
+
+COMPACT_FOCUS = ("Keep what's still relevant: open questions and decisions, cards and repos discussed and "
+                 "their state, and the owner's preferences. Drop finished details.")
+
+
+def compact_limit():
+    """Auto-compaction threshold in tokens (0 = off). `/autocompact` overrides COMPACT_TOKENS."""
+    return state.get("compact_tokens", COMPACT_TOKENS)
+
+
+def compact_session(account, workdir, session, focus=None):
+    """Runs /compact on a session. Returns (session id to resume from now on, ok)."""
+    _, new, ok, _ = _run_claude(account, workdir, f"/compact {focus or COMPACT_FOCUS}",
+                                "You are being compacted.", session, 600, (), {})
+    return (new or session) if ok else session, ok
+
+
+def session_size(workdir, session):
+    """What the session file says about its size: {"tokens": n} from its last API call, or
+    {"compacted": True, "pre": n, "post": m} if it was compacted after that. None if unknown."""
+    slug = workdir.replace("/", "-").replace(".", "-")
+    size = None
+    try:
+        with open(f"{AGENT_HOME}/.claude/projects/{slug}/{session}.jsonl") as f:
+            for line in f:
+                if '"usage"' not in line and "compact_boundary" not in line:
+                    continue
+                d = json.loads(line)
+                if d.get("subtype") == "compact_boundary":
+                    meta = d.get("compactMetadata") or {}
+                    size = {"compacted": True, "pre": meta.get("preTokens"), "post": meta.get("postTokens")}
+                elif d.get("type") == "assistant" and (u := (d.get("message") or {}).get("usage")):
+                    size = {"tokens": sum(u.get(k) or 0 for k in
+                                          ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))}
+    except (OSError, json.JSONDecodeError):
+        pass
+    return size
+
+
+def describe_size(size):
+    if not size:
+        return "size unknown"
+    if size.get("compacted"):
+        return f"compacted {(size['pre'] or 0) // 1000}k → ~{(size['post'] or 0) // 1000}k tokens"
+    return f"~{size['tokens'] // 1000}k tokens"
 
 
 def _context_tokens(out):
@@ -349,6 +393,8 @@ class Chat:
         self.token = token
         self.pending = []  # messages, each tagged with "_room" (its conversation token)
         self.cond = threading.Condition()
+        self.session_lock = threading.Lock()  # one run / compaction / reset of the session at a time
+        self.commands = None  # set in main()
 
     def add(self, room, messages):
         with self.cond:
@@ -383,8 +429,9 @@ class Chat:
             with state_lock:
                 state["chat_last_id"] = last
             save_state()
-            relevant = [m for m in messages if m["messageType"] == "comment"
+            relevant = [dict(m, _room=self.token) for m in messages if m["messageType"] == "comment"
                         and m["actorType"] in ("users", "bots") and m["actorId"] != CLAUDE_USER]
+            relevant = self.commands.take(relevant, claude)
             if relevant:
                 self.add(self.token, relevant)
 
@@ -411,13 +458,14 @@ class Chat:
                 system = template("chat-system.md", owner=OWNER, room=ROOM_NAME, board=BOARD_TITLE,
                                   board_id=board.id, stacks=board.describe_stacks(),
                                   labels=", ".join(board.labels))
-                result, session, _ = run_claude(
-                    claude, f"{AGENT_HOME}/work/chat", prompt, system, session=state.get("chat_session"),
-                    timeout=CHAT_TIMEOUT, talk={"MAIN_ROOM": self.token},
-                    extra_args=["--allowedTools", *CHAT_TOOLS])
-                with state_lock:
-                    state["chat_session"] = session
-                save_state()
+                with self.session_lock:
+                    result, session, _ = run_claude(
+                        claude, CHAT_DIR, prompt, system, session=state.get("chat_session"),
+                        timeout=CHAT_TIMEOUT, talk={"MAIN_ROOM": self.token},
+                        extra_args=["--allowedTools", *CHAT_TOOLS])
+                    with state_lock:
+                        state["chat_session"] = session
+                    save_state()
                 post_chat(claude, room, result, reply_to=mine[-1]["id"])
             except Exception as e:
                 log("chat run failed:", traceback.format_exc())
@@ -581,12 +629,16 @@ class Cards:
             system = template("agent-system.md", agent=uid, owner=OWNER, board=BOARD_TITLE, board_id=board.id,
                               stacks=board.describe_stacks(), card_id=cid, card_title=card["title"],
                               card_url=card_url, conventions=board.conventions)
-            prompt = wake or (f"Card #{cid}: {card['title']}\n\n{card.get('description') or '(no description)'}"
-                              "\n\nStart by reading the card's comments.")
+            intro = f"Card #{cid}: {card['title']}\n\n{card.get('description') or '(no description)'}"
             if chat:
                 prompt = (f"{OWNER} wrote to you in Talk:\n\n" + "\n\n".join(Chat.render(m) for m in chat)
-                          + f"\n\nYour final response is posted there as your reply. If this changes the "
+                          + "\n\nYour final response is posted there as your reply. If this changes the "
                           "work, act on it as usual (the card is wherever you left it).")
+            else:
+                prompt = wake or intro + "\n\nStart by reading the card's comments."
+            if (wake or chat) and not cs.get("session"):  # e.g. after /reset
+                prompt = (f"{intro}\n\n(You're starting a fresh session on this card: read its comments "
+                          f"and your workspace to catch up.)\n\n{prompt}")
             result, session, ok = run_claude(agent, f"{AGENT_HOME}/work/card-{cid}", prompt, system,
                                              session=cs.get("session"),
                                              talk={"MAIN_ROOM": self.token, "CARD_ID": cid,
@@ -627,6 +679,19 @@ class Cards:
                 react(m["_room"], m["id"], "👀", remove=True, account=Account(uid, state["agents"].get(uid, "")))
             # Messages that arrived during this run.
             threading.Thread(target=self._drain_quietly, daemon=True).start()
+
+    def hold(self, uid, cid):
+        """Marks uid busy for a command (compaction); False if it's running."""
+        with self.lock:
+            if uid in self.busy:
+                return False
+            self.busy[uid] = int(cid)
+            return True
+
+    def release(self, uid):
+        with self.lock:
+            self.busy.pop(uid, None)
+        threading.Thread(target=self._drain_quietly, daemon=True).start()
 
     def _drain_quietly(self):
         try:
@@ -721,12 +786,14 @@ class Conversations:
         if not mine:
             return
         if route[0] == "chat":
-            self.chat.add(token, mine)
+            if (mine := self.chat.commands.take(mine, account)):
+                self.chat.add(token, mine)
         elif route[0] == "card":
             for m in mine:
                 m["_where"] = f'in the "{room["displayName"]}" thread'
-            log(uid, "message in card thread", route[1])
-            self.cards.deliver(route[1], mine)
+            if (mine := self.chat.commands.take(mine, account, card=route[1])):
+                log(uid, "message in card thread", route[1])
+                self.cards.deliver(route[1], mine)
         else:  # agent DM: group by card
             by_card = {}
             for m in mine:
@@ -741,8 +808,154 @@ class Conversations:
                 m["_where"] = "in your DM"
                 by_card.setdefault(cid, []).append(m)
             for cid, msgs in by_card.items():
-                log(uid, "DM about card", cid)
-                self.cards.deliver(cid, msgs)
+                if (msgs := self.chat.commands.take(msgs, account, card=cid)):
+                    log(uid, "DM about card", cid)
+                    self.cards.deliver(cid, msgs)
+
+
+# ---------------------------------------------------------------- OWNER's commands
+
+COMMAND = re.compile(r"^/(context|status|compact|reset|clear|new|autocompact|help)\b\s*(.*)$", re.S | re.I)
+ALIASES = {"status": "context", "clear": "reset", "new": "reset"}
+
+
+class Commands:
+    """Session controls OWNER can send as a whole message, so they can keep context (and usage)
+    small. Handled by the dispatcher itself; they never reach Claude as a prompt.
+    In a card thread or an agent's DM they apply to that card; elsewhere to Claude's chat,
+    unless a "#<card>" follows the command."""
+
+    HELP = """Session commands (send as the whole message):
+- `/context` — how big each session's context is (in a card thread: just that card)
+- `/compact [#card] [what to keep]` — replace the history with a summary
+- `/reset [#card]` — forget everything; the next message starts a fresh session
+- `/autocompact <tokens|off>` — compact automatically after a reply above this size (now: $limit)
+
+Without `#card` they apply to the conversation you're in: Claude's chat here, or the card in a card \
+thread / agent DM. Every message re-reads the whole session, so a smaller context = less usage. \
+Sessions that aren't resumed cost nothing, so finished cards don't need resetting."""
+
+    def __init__(self, chat, cards):
+        self.chat, self.cards = chat, cards
+
+    def take(self, messages, account, card=None):
+        """Starts OWNER's command messages and returns the other messages."""
+        rest = []
+        for m in messages:
+            match = COMMAND.match((m.get("message") or "").strip()) if m["actorId"] in ALLOWED else None
+            if not match:
+                rest.append(m)
+                continue
+            name = match[1].lower()
+            name, arg = ALIASES.get(name, name), match[2].strip()
+            target = card
+            if (c := re.match(r"#(\d+)\b\s*", arg)):
+                target, arg = c[1], arg[c.end():]
+            log("command", name, target or "chat", "from", m["actorId"])
+            threading.Thread(target=self.run, args=(name, target, arg, m, account), daemon=True).start()
+        return rest
+
+    def run(self, name, target, arg, m, account):
+        react(m["_room"], m["id"], "👀", account=account)
+        try:
+            reply = getattr(self, "do_" + name)(target, arg)
+        except Exception as e:
+            log("command failed:", traceback.format_exc())
+            reply = f"⚠️ {e}"
+        post_chat(account, m["_room"], reply, reply_to=m["id"])
+        react(m["_room"], m["id"], "👀", remove=True, account=account)
+
+    def do_help(self, target, arg):
+        limit = compact_limit()
+        return Template(self.HELP).safe_substitute(limit=f"{limit // 1000}k tokens" if limit else "off")
+
+    def do_autocompact(self, target, arg):
+        word = arg.lower().removesuffix("tokens").strip()
+        if word in ("off", "0", "never"):
+            value = 0
+        else:
+            try:
+                value = int(float(word.removesuffix("k")) * (1000 if word.endswith("k") else 1))
+            except ValueError:
+                return f"Usage: `/autocompact 40k` or `/autocompact off` (now: {compact_limit()})"
+            if value < 10000:
+                return "That's below what a session needs just to start (tools + prompt ≈ 15-20k). Try 30k or more."
+        with state_lock:
+            state["compact_tokens"] = value
+        save_state()
+        return f"Auto-compaction {'off' if not value else f'above {value // 1000}k tokens'}, for Claude and the agents."
+
+    def card(self, cid):
+        cs = state["cards"].get(str(cid))
+        if not cs or not cs.get("agent"):
+            raise RuntimeError(f"no agent has worked on card #{cid}")
+        return cs
+
+    def do_context(self, target, arg):
+        if target:
+            cs = self.card(target)
+            size = session_size(f"{AGENT_HOME}/work/card-{target}", cs.get("session"))
+            return f"#{target} ({cs['agent']}): {describe_size(size) if cs.get('session') else 'no session'}"
+        lines = [f"Claude's chat: " + (describe_size(session_size(CHAT_DIR, state["chat_session"]))
+                                       if state.get("chat_session") else "fresh (no session yet)")]
+        board = Board().refresh()
+        for stack, card in board.cards():
+            cs = state["cards"].get(str(card["id"])) or {}
+            if cs.get("session") and stack != "Completed":
+                size = session_size(f"{AGENT_HOME}/work/card-{card['id']}", cs["session"])
+                lines.append(f"#{card['id']} {card['title'][:40]} ({stack}, {cs['agent']}): {describe_size(size)}")
+        limit = compact_limit()
+        lines.append(f"Auto-compaction: {f'above {limit // 1000}k' if limit else 'off'}. `/help` for commands.")
+        return "\n".join(lines)
+
+    def do_compact(self, target, arg):
+        if not target:
+            with self.chat.session_lock:
+                session = state.get("chat_session")
+                if not session:
+                    return "Nothing to compact: the chat has no session yet."
+                new, ok = compact_session(claude, CHAT_DIR, session, arg or None)
+                with state_lock:
+                    state["chat_session"] = new
+                save_state()
+            return ("Compacted Claude's chat: " + describe_size(session_size(CHAT_DIR, new))) if ok \
+                else "⚠️ Compaction failed; the session is unchanged."
+        cs = self.card(target)
+        if not cs.get("session"):
+            return f"#{target} has no session to compact."
+        uid, workdir = cs["agent"], f"{AGENT_HOME}/work/card-{target}"
+        if not self.cards.hold(uid, target):
+            return f"{uid} is working right now; try again when it's done."
+        try:
+            new, ok = compact_session(ensure_agent(uid), workdir, cs["session"], arg or None)
+            with state_lock:
+                cs["session"] = new
+            save_state()
+        finally:
+            self.cards.release(uid)
+        return (f"Compacted #{target}: " + describe_size(session_size(workdir, new))) if ok \
+            else "⚠️ Compaction failed; the session is unchanged."
+
+    def do_reset(self, target, arg):
+        if not target:
+            with self.chat.session_lock:
+                with state_lock:
+                    state["chat_session"] = None
+                save_state()
+            return ("Done: Claude's chat starts fresh with your next message. The board, cards and "
+                    "this chat's history in Talk are still there to look things up.")
+        cs = self.card(target)
+        uid = cs["agent"]
+        if not self.cards.hold(uid, target):
+            return f"{uid} is working right now; try again when it's done."
+        try:
+            with state_lock:
+                cs["session"] = None
+            save_state()
+        finally:
+            self.cards.release(uid)
+        return (f"Done: {uid} starts fresh on #{target} next time. It still has the card, its comments "
+                "and its workspace (repo checkout) to pick up from.")
 
 
 # ---------------------------------------------------------------- main
@@ -771,6 +984,7 @@ def main():
     chat = Chat(token)
     cards = Cards(token)
     talk = Conversations(token, chat, cards)
+    chat.commands = Commands(chat, cards)
     for target in (chat.listen, chat.work, cards.poll_forever, talk.poll_forever):
         threading.Thread(target=target, daemon=True).start()
     log(f"dispatcher up: room {token}, board '{BOARD_TITLE}', agents {agent_uids()}, allowed {sorted(ALLOWED)}")
