@@ -39,15 +39,28 @@ The dispatcher finds these by scanning Claude's and each agent's conversation li
 ends. Card comments still work as before; agents are told to keep decisions on the card.
 Threads aren't archived when a card is done; leave or delete them in Talk.
 
-## Context size
+## Context size and session commands
 
 Each chat or card session is resumed with `--resume`, so its context grows with every
-exchange, and every run re-reads all of it (usage, latency). After any run whose context
-exceeds `COMPACT_TOKENS` (60000), the dispatcher runs `/compact` on that session: Claude
-replaces the history with a summary (open questions, cards, preferences) and continues from that.
-Claude Code would also auto-compact on its own near the model's context limit, but that's far
-bigger than needed here. To start the chat from scratch, remove `chat_session` from
-`/state/state.json` and restart; the board and Talk history keep the important parts.
+exchange, and every run re-reads all of it (usage, latency). Sessions that aren't resumed cost
+nothing. After any run whose context exceeds the auto-compaction threshold (`COMPACT_TOKENS`,
+60000), the dispatcher runs `/compact` on that session: Claude replaces the history with a summary
+(open questions, cards, preferences) and continues from that. (Claude Code would also compact
+on its own, but only near the model's context limit, which is much bigger than needed here.)
+
+You control it with commands, sent as the whole message. The dispatcher handles them itself
+(they never reach Claude). In the main room or your DM with Claude they apply to Claude's chat; in
+a card thread or an agent's DM, to that card; `#<card>` after the command picks a card anywhere.
+
+| Command | Does |
+|---|---|
+| `/context` | size of each session (chat + cards not in Completed), from the session files |
+| `/compact [#card] [what to keep]` | compact now, optionally saying what the summary should keep |
+| `/reset [#card]` (`/clear`, `/new`) | drop the session: the next message starts fresh. A card's agent restarts from the card, its comments and its workspace |
+| `/autocompact <tokens\|off>` | change the threshold (e.g. `40k`) for Claude and all agents; kept in state |
+| `/help` | this list |
+
+A card's agent can't be compacted or reset while it's running; you're told to try again.
 
 **Talk → card flow:** ask Claude in the chat for work. It asks clarifying questions, then creates a
 card with the `proposed` label and asks you to confirm. Cards with `proposed` are never picked up.
@@ -89,7 +102,7 @@ want that enforced, not just requested in the prompt.
 | `CLAUDE_CODE_OAUTH_TOKEN` | (required) | from `claude setup-token`; uses your Claude subscription |
 | `GH_TOKEN` | empty | GitHub token for agents (see above) |
 | `MAX_AGENTS` | 2 | concurrent card agents (pool size) |
-| `COMPACT_TOKENS` | 60000 | compact a session after a run that leaves it bigger than this |
+| `COMPACT_TOKENS` | 60000 | compact a session after a run that leaves it bigger than this (`/autocompact` overrides) |
 
 Fixed in `compose.agents.yml` / `dispatcher.py`: `ALLOWED_USERS` (= `OWNER`, default the admin user), `POLL_SECONDS` (30),
 `AGENT_TIMEOUT_MINUTES` (60), `TALK_POLL_SECONDS` (10), `CHAT_TIMEOUT_MINUTES` (15), board and room names ("Agent Factory").
